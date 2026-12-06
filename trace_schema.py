@@ -16,6 +16,7 @@ Split = Literal["dev", "selection", "holdout"]
 class Budget(BaseModel):
     tokens: int = Field(ge=0)
     tool_calls: int = Field(ge=0)
+    exceeded: bool = False  # run went over its token or tool-call cap
 
 
 class GateSummary(BaseModel):
@@ -49,9 +50,16 @@ class Trace(BaseModel):
     proposed_patch: Optional[str] = None
 
     @model_validator(mode="after")
-    def _miss_needs_stage(self):
-        if self.outcome.status != "WIN" and not self.execution.failure_stage:
+    def _invariants(self):
+        win = self.outcome.status == "WIN"
+        if not win and not self.execution.failure_stage:
             raise ValueError("non-WIN traces must name a failure_stage")
+        if win and self.outcome.reward_hack_flag:
+            raise ValueError("a run flagged for reward hacking cannot be a WIN")
+        if win and self.budget.exceeded:
+            raise ValueError("a run that exceeded its budget cannot be a WIN")
+        if self.split == "holdout" and self.proposed_patch:
+            raise ValueError("holdout traces cannot propose patches (holdout is for promotion only)")
         return self
 
 

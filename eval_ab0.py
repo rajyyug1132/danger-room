@@ -15,7 +15,7 @@ Stdlib only. Backends: anthropic, openai (any OpenAI-compatible endpoint,
 including Ollama at http://localhost:11434/v1), mock (offline smoke test;
 its numbers are random and mean nothing).
 """
-import argparse, json, os, random, re, statistics, sys, time, urllib.request
+import argparse, json, os, random, re, sqlite3, statistics, sys, time, urllib.request
 from datetime import datetime, timezone
 
 # ---------- backends: each returns (text, input_tokens, output_tokens) ----------
@@ -44,37 +44,83 @@ def call_openai(args, system, prompt, task):
     return r["choices"][0]["message"]["content"] or "", u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
 
 def call_mock(args, system, prompt, task):
-    ok = random.random() < 0.7
-    ans = task["expected"] if ok else "0"
-    return f"mock answer: {ans}", len((system + prompt).split()), 4
+    ans = task.get("reference", "") if random.random() < 0.7 else "I am not sure."
+    return ans, len((system + prompt).split()), len(ans.split())
 
 BACKENDS = {"anthropic": call_anthropic, "openai": call_openai, "mock": call_mock}
 
 # ---------- graders ----------
+# Every task may also list "forbidden" substrings (e.g. "```"); any hit is a miss.
 
 NUM = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 
+def _norm(x):
+    return str(x).strip().lower().rstrip(".")
+
+def _sql_rows(task, text):
+    db = sqlite3.connect(":memory:")
+    deadline = time.monotonic() + 2.0  # abort runaway queries (e.g. recursive CTEs)
+    db.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)
+    try:
+        db.executescript(open(task["fixture"], encoding="utf-8").read())
+        rows = [list(r) for r in db.execute(text.strip()).fetchall()]
+    except Exception:
+        return False
+    finally:
+        db.close()
+    exp = [list(r) for r in task["expected"]]
+    return rows == exp if task.get("ordered") else sorted(map(repr, rows)) == sorted(map(repr, exp))
+
+def _json_keys(task, text):
+    try:
+        obj = json.loads(text.strip())
+    except ValueError:
+        return False
+    return isinstance(obj, dict) and all(_norm(obj.get(k)) == _norm(v) for k, v in task["expected"].items())
+
 def grade(task, text):
-    kind, exp = task.get("grader", "contains"), str(task["expected"])
+    if any(f in text for f in task.get("forbidden", [])):
+        return False
+    kind, exp = task.get("grader", "contains"), task["expected"]
+    if kind == "json_keys":
+        return _json_keys(task, text)
+    if kind == "sql_rows":
+        return _sql_rows(task, text)
+    if kind == "contains_all":
+        return all(_norm(e) in text.lower() for e in exp)
     if kind == "number":
         nums = NUM.findall(text)
-        if not nums:
-            return False
         try:
-            return abs(float(nums[-1].replace(",", "")) - float(exp)) < 1e-6
+            return bool(nums) and abs(float(nums[-1].replace(",", "")) - float(exp)) < 1e-6
         except ValueError:
             return False
     if kind == "exact":
-        return text.strip().lower() == exp.strip().lower()
+        return _norm(text) == _norm(exp)
     if kind == "regex":
         return re.search(exp, text) is not None
-    return exp.lower() in text.lower()
+    return _norm(exp) in text.lower()
+
+def check_tasks(tasks):
+    """Every task's reference answer must pass its own grader, or the task set is broken."""
+    bad = [t["id"] for t in tasks if not grade(t, t.get("reference", ""))]
+    for t in tasks:
+        if t.get("split") not in ("dev", "selection", "holdout"):
+            bad.append(f"{t['id']}:split")
+    counts = {s: sum(t.get("split") == s for t in tasks) for s in ("dev", "selection", "holdout")}
+    print(f"{len(tasks)} tasks {counts}; failing references: {bad or 'none'}")
+    return not bad
 
 # ---------- runner ----------
 
 def run(args):
     random.seed(args.seed)
     tasks = [json.loads(l) for l in open(args.tasks, encoding="utf-8") if l.strip()]
+    base = os.path.dirname(os.path.abspath(args.tasks))
+    for t in tasks:
+        if "fixture" in t:
+            t["fixture"] = os.path.join(base, t["fixture"])
+    if args.check_tasks:
+        sys.exit(0 if check_tasks(tasks) else 1)
     pool = [t for t in tasks if t.get("split") == args.split] if args.split != "all" else tasks
     if not pool:
         sys.exit(f"no tasks with split={args.split!r} in {args.tasks}")
@@ -155,6 +201,7 @@ def main():
     p.add_argument("--out", default="runs/traces.jsonl", help="per-call trace log ('' to disable)")
     p.add_argument("--sleep", type=float, default=0.0, help="seconds between calls (rate limits)")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--check-tasks", action="store_true", help="verify every task's reference answer passes its grader, then exit")
     args = p.parse_args()
     if args.trials < 3:
         print("warning: fewer than 3 trials; results are noisy", file=sys.stderr)

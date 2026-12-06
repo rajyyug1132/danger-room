@@ -8,6 +8,7 @@
 
 ```bash
 git clone https://github.com/rajyyug1132/danger-room && cd danger-room
+python eval_ab0.py --check-tasks        # every task's reference answer passes its grader
 python eval_ab0.py                      # offline smoke test (mock backend, random numbers)
 
 # real run: verbose skill (A) vs pruned skill (B) vs bare model (0), holdout split
@@ -27,11 +28,36 @@ python eval_ab0.py --backend openai --base-url http://localhost:11434/v1 --model
 | `REJECT` | anything else |
 | `INVALID RUN` | any API call failed, so no verdict is given |
 
-Every call is logged to `runs/traces.jsonl`. `trace_schema.py` holds the Pydantic schema for execution traces. `examples/trace_diff.yaml` shows a failure trace, its two-line patch and the holdout decision (illustrative values; the validator rejects a decision that contradicts the scores).
+Every call is logged to `runs/traces.jsonl`.
+
+### Task set and graders
+
+`examples/tasks.jsonl` holds 49 agent-style tasks (10 dev / 9 selection / **30 holdout**). Each one states its required output format in the user prompt, so all three arms get the same instructions and differ only in the system prompt.
+
+| Category | Holdout | Grader | Passes only if |
+| :--- | :---: | :--- | :--- |
+| JSON extraction | 10 | `json_keys` | the whole reply parses as a JSON object with the expected key values |
+| Grounded answer / refusal | 10 | `exact`, `contains_all`, `regex` | it answers from the context, or replies exactly `NOT IN CONTEXT` when the answer isn't there |
+| Raw SQL | 6 | `sql_rows` | the query, run on an in-memory SQLite fixture, returns the expected rows (2 s limit) |
+| Raw shell / code | 4 | `regex` | the single-line command or expression matches an accepted form |
+
+Any task can list `forbidden` strings (for example ```` ``` ```` or `NOT IN CONTEXT` on answerable questions); a hit counts as a miss. Every task carries a `reference` answer, and `--check-tasks` fails if any reference doesn't pass its own grader. SQL expected rows come from running the reference queries (`scripts/build_tasks.py`).
+
+The paired skills: `examples/skills/verbose.md` (A) is a 9-rule "thorough assistant" prompt of the kind that accumulates in real agent setups (acknowledge, explain, fence all code, summarise). `examples/skills/pruned.md` (B) is one line: follow the requested format exactly.
+
+### Trace schema
+
+`trace_schema.py` holds the Pydantic models. A trace is rejected if it:
+- is a `MISS`/`PARTIAL` without a `failure_stage`
+- is a `WIN` with `reward_hack_flag: true`
+- is a `WIN` with `budget.exceeded: true`
+- is on the `holdout` split and carries a `proposed_patch`
+
+A `TraceDiff` is rejected if its decision contradicts its holdout scores. `examples/trace_diff.yaml` shows a failure trace, its two-line patch and the decision (illustrative values).
 
 ## Results
 
-No benchmark numbers are published yet. The bundled task set (15 arithmetic word problems, 4 on holdout) pits a 10-rule verbose skill against a one-line pruned skill. To reproduce and add your own row:
+No benchmark numbers are published yet. To reproduce and add a row:
 
 | Model | Split | Tasks × trials | A (verbose) | B (pruned) | 0 (bare) | Verdict |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -166,7 +192,7 @@ External or open-standard skills pass a **3-point security gate** (source trust,
 | Component | Status | Notes |
 | :--- | :--- | :--- |
 | Harness architecture, trace schema, A/B/0 & DSPy eval design | **Public (this repo)** | Full architectural reference and diagrams |
-| `eval_ab0.py`, `trace_schema.py`, example task set and skills | **Public (this repo)** | Runnable A/B/0 gate and trace validation |
+| `eval_ab0.py`, `trace_schema.py`, task set, fixture and skills | **Public (this repo, MIT)** | Runnable A/B/0 gate and trace validation |
 | Structured Prompt DSL (**GPU Syntax**) & compiler grammar | **Private** | Core notation and compilation rules withheld |
 | Domain skill prompts & personal fact ledgers | **Private** | Contains personal workflow rules and application history |
 | Anonymized execution traces / live architecture walkthrough | **Available on request** | Reach out via GitHub or LinkedIn |
@@ -177,3 +203,7 @@ External or open-standard skills pass a **3-point security gate** (source trust,
 
 Built by **Yyug Mohapatro** — B.E. CSE, B.M.S. College of Engineering, Bengaluru.  
 [GitHub](https://github.com/rajyyug1132) · [LinkedIn](https://www.linkedin.com/in/yyug-mohapatro-a16405299)
+
+## License
+
+MIT. See [LICENSE](LICENSE).

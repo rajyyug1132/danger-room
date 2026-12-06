@@ -1,1 +1,1 @@
-Solve the problem. Keep the working brief. End with the final numeric answer alone on the last line.
+Follow the output format the user asks for exactly. If they ask for only JSON, SQL, a command or a fixed phrase, output only that: no code fences, no commentary.
