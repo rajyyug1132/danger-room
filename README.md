@@ -1,13 +1,46 @@
 # Danger Room
 
-**A single-harness, bi-level multi-agent orchestration framework built for deterministic execution, strict claim verification, and evidence-backed self-improvement—without modifying model weights.**
+**Agent skills can make a strong model worse.** Danger Room's outer loop checks every skill against the bare model under an identical token budget. When the bare model (`0`) matches or beats the skill (`A`), the fix is to delete rules, not add them.
+
+![Equal-Budget A/B/0 & Anti-Hobbling Gate](assets/ab0-eval-gate.png)
+
+## Run it in 60 seconds
+
+```bash
+git clone https://github.com/rajyyug1132/danger-room && cd danger-room
+python eval_ab0.py                      # offline smoke test (mock backend, random numbers)
+
+# real run: verbose skill (A) vs pruned skill (B) vs bare model (0), holdout split
+export ANTHROPIC_API_KEY=...
+python eval_ab0.py --backend anthropic --model claude-haiku-5-5 --trials 3
+
+# any OpenAI-compatible endpoint, e.g. a local Ollama model
+python eval_ab0.py --backend openai --base-url http://localhost:11434/v1 --model qwen2.5:3b
+```
+
+`eval_ab0.py` is one stdlib-only file. It takes a JSONL task set with frozen `dev` / `selection` / `holdout` splits and two skill files. It runs A, B and 0 with the same `--max-tokens` per call, repeats each arm `--trials` times, and prints one verdict:
+
+| Verdict | Condition |
+| :--- | :--- |
+| `HOBBLING DETECTED` | bare model `0` ≥ skill `A`: prune A |
+| `PROMOTE` | `B` beats both `A` and `0` without exceeding A's tokens by more than `--token-tolerance` (then human sign-off) |
+| `REJECT` | anything else |
+| `INVALID RUN` | any API call failed, so no verdict is given |
+
+Every call is logged to `runs/traces.jsonl`. `trace_schema.py` holds the Pydantic schema for execution traces. `examples/trace_diff.yaml` shows a failure trace, its two-line patch and the holdout decision (illustrative values; the validator rejects a decision that contradicts the scores).
+
+## Results
+
+No benchmark numbers are published yet. The bundled task set (15 arithmetic word problems, 4 on holdout) pits a 10-rule verbose skill against a one-line pruned skill. To reproduce and add your own row:
+
+| Model | Split | Tasks × trials | A (verbose) | B (pruned) | 0 (bare) | Verdict |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| _run `eval_ab0.py` and paste the table here_ | | | | | | |
 
 ![Architecture](https://img.shields.io/badge/Architecture-Bi--Level%20Agent%20Harness-111827?style=flat-square)
 ![Evaluation](https://img.shields.io/badge/Evals-Equal--Budget%20A%2FB%2F0%20%2B%20Holdout-0f766e?style=flat-square)
 ![Optimization](https://img.shields.io/badge/Optimizer-DSPy%20(Bootstrap%20%E2%86%92%20MIPROv2%20%E2%86%92%20GEPA)-1d4ed8?style=flat-square)
 ![Core DSL](https://img.shields.io/badge/Prompt%20DSL-Private%20Spec-6b7280?style=flat-square)
-
-> **Repository Scope:** This repository documents the system architecture, guardrail contracts, execution trace schema, and self-improvement evaluation protocols behind Danger Room. The underlying structured prompt DSL (**GPU Syntax**), compiler internals, and private domain ledgers are intentionally kept out of this repo. Live walkthroughs and anonymized run traces are available on request.
 
 ---
 
@@ -53,7 +86,7 @@ Rather than blindly rewriting prompts after a single bad run, Danger Room treats
 
 ### Equal-Budget A/B/0 & Anti-Hobbling Gate
 
-![Equal-Budget A/B/0 & Anti-Hobbling Gate](assets/ab0-eval-gate.png)
+See the diagram at the top. The runnable version is [`eval_ab0.py`](eval_ab0.py).
 
 ### Key Safeguards Against Evaluation Failure Modes
 
@@ -128,9 +161,12 @@ External or open-standard skills pass a **3-point security gate** (source trust,
 
 ## Public vs. Private Components
 
+> **Repository Scope:** This repository documents the system architecture, guardrail contracts, execution trace schema, and self-improvement evaluation protocols behind Danger Room. The underlying structured prompt DSL (**GPU Syntax**), compiler internals, and private domain ledgers are intentionally kept out of this repo. Live walkthroughs and anonymized run traces are available on request.
+
 | Component | Status | Notes |
 | :--- | :--- | :--- |
 | Harness architecture, trace schema, A/B/0 & DSPy eval design | **Public (this repo)** | Full architectural reference and diagrams |
+| `eval_ab0.py`, `trace_schema.py`, example task set and skills | **Public (this repo)** | Runnable A/B/0 gate and trace validation |
 | Structured Prompt DSL (**GPU Syntax**) & compiler grammar | **Private** | Core notation and compilation rules withheld |
 | Domain skill prompts & personal fact ledgers | **Private** | Contains personal workflow rules and application history |
 | Anonymized execution traces / live architecture walkthrough | **Available on request** | Reach out via GitHub or LinkedIn |

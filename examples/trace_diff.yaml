@@ -1,0 +1,35 @@
+# ILLUSTRATIVE: shows the shape of a trace diff. The numbers are schematic, not measured.
+# Replace with a real failure trace and the scores eval_ab0.py prints for your run.
+illustrative: true
+
+failure:
+  run_id: "2026-xx-xx-agent-01"
+  module: "early_career_pipeline"
+  version: "v1.0"
+  split: "dev"
+  budget: { tokens: 14200, tool_calls: 6 }
+  execution:
+    sources_loaded: ["job_description", "github_org"]
+    sources_skipped: ["engineering_blog"]
+    gate_summary: { verified_hits: 4, thin_matches: 2, build_gaps: 1 }
+    failure_stage: "alignment_pass"
+  outcome: { status: "MISS", reward_hack_flag: false, hobble_flag: false }
+  diagnosis: "Skipped secondary technical context and over-indexed on generic JD phrasing."
+  proposed_patch: "Conditional rule: require engineering-context check when JD targets infra/systems."
+
+patch: |
+  --- a/skills/early_career_pipeline.md
+  +++ b/skills/early_career_pipeline.md
+  @@ intake @@
+  +If the JD targets infra/systems, load the company engineering blog before alignment.
+  +Skip it otherwise.
+
+holdout:
+  tasks: 8
+  trials: 3
+  baseline_A:  { accuracy: 0.50, avg_tokens: 14100 }
+  candidate_B: { accuracy: 0.75, avg_tokens: 14300 }
+  bare_0:      { accuracy: 0.25, avg_tokens: 9800 }
+
+decision: "PROMOTE"
+human_approved: null

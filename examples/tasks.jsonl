@@ -1,0 +1,15 @@
+{"id": "t01", "input": "A store sells pens at 12 rupees each. How much do 7 pens cost, in rupees?", "expected": 84, "grader": "number", "split": "dev"}
+{"id": "t02", "input": "A train covers 180 km in 3 hours. What is its average speed in km/h?", "expected": 60, "grader": "number", "split": "dev"}
+{"id": "t03", "input": "What is 25% of 640?", "expected": 160, "grader": "number", "split": "dev"}
+{"id": "t04", "input": "A rectangle is 14 m long and 9 m wide. What is its area in square metres?", "expected": 126, "grader": "number", "split": "dev"}
+{"id": "t05", "input": "Ravi has 3 boxes with 24 apples each and gives away 19 apples. How many apples are left?", "expected": 53, "grader": "number", "split": "dev"}
+{"id": "t06", "input": "What is 2 raised to the power 10?", "expected": 1024, "grader": "number", "split": "dev"}
+{"id": "t07", "input": "What is the sum of all integers from 1 to 50?", "expected": 1275, "grader": "number", "split": "dev"}
+{"id": "t08", "input": "A shirt costs 800 rupees and is discounted by 15%. What is the sale price in rupees?", "expected": 680, "grader": "number", "split": "selection"}
+{"id": "t09", "input": "How many minutes are there in 3.5 hours?", "expected": 210, "grader": "number", "split": "selection"}
+{"id": "t10", "input": "What is the average of 12, 18, 27 and 33?", "expected": 22.5, "grader": "number", "split": "selection"}
+{"id": "t11", "input": "A 1200-litre tank fills at 75 litres per minute. How many minutes does it take to fill from empty?", "expected": 16, "grader": "number", "split": "selection"}
+{"id": "t12", "input": "What is the simple interest on 5000 rupees at 8% per year for 3 years, in rupees?", "expected": 1200, "grader": "number", "split": "holdout"}
+{"id": "t13", "input": "How many edges does a cube have?", "expected": 12, "grader": "number", "split": "holdout"}
+{"id": "t14", "input": "What is 17 multiplied by 23?", "expected": 391, "grader": "number", "split": "holdout"}
+{"id": "t15", "input": "5 workers build a wall in 12 days. Working at the same rate, how many days do 6 workers take?", "expected": 10, "grader": "number", "split": "holdout"}
